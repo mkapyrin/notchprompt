@@ -13,6 +13,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let shortcutModifiers: NSEvent.ModifierFlags = [.command, .option]
 
+    // Step size for the ⌥Z / ⌥C transport scrub keys (seconds of scroll).
+    private static let scrubStepSeconds: Double = 3
+
     private let model = PrompterModel.shared
 
     private var statusItem: NSStatusItem?
@@ -33,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         self?.performShortcut(command)
     }
 
+    private lazy var speechSyncController = SpeechSyncController(
+        onProgress: { [weak self] progress in
+            self?.model.updateVoiceProgress(progress)
+        },
+        onStatus: { [weak self] status in
+            self?.handleVoiceStatus(status)
+        }
+    )
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.loadFromDefaults()
         overlayController = OverlayWindowController(model: model)
@@ -52,11 +64,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.saveToDefaults()
+        speechSyncController.stop()
         hotkeyManager.unregisterAll()
         cancellables.removeAll()
     }
 
     private func wireModel() {
+        Publishers.CombineLatest(model.$syncMode, model.$isRunning)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] mode, running in
+                guard let self else { return }
+                if mode == .voice && running {
+                    self.speechSyncController.start(script: self.model.script)
+                } else {
+                    self.speechSyncController.stop()
+                }
+            }
+            .store(in: &cancellables)
+
         model.$privacyModeEnabled
             .receive(on: RunLoop.main)
             .sink { [weak self] enabled in
@@ -319,6 +344,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.terminate(nil)
     }
 
+    private func handleVoiceStatus(_ status: SpeechSyncController.Status) {
+        switch status {
+        case .idle:
+            model.setVoiceListening(false)
+            model.voiceStatusMessage = nil
+        case .listening:
+            model.setVoiceListening(true)
+            model.voiceStatusMessage = nil
+        case .unavailable(let message):
+            model.setVoiceListening(false)
+            model.voiceStatusMessage = message
+            // Don't strand the user in a non-working mode — drop to auto-scroll.
+            if model.syncMode == .voice {
+                model.syncMode = .auto
+            }
+        }
+    }
+
     private func performShortcut(_ command: ShortcutCommand) {
         switch command {
         case .startPause:
@@ -335,6 +378,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             model.adjustSpeed(delta: PrompterModel.speedStep)
         case .speedDown:
             model.adjustSpeed(delta: -PrompterModel.speedStep)
+        case .scrubBack:
+            model.jumpBack(seconds: Self.scrubStepSeconds)
+        case .playPause:
+            model.toggleRunning()
+        case .scrubForward:
+            model.jumpForward(seconds: Self.scrubStepSeconds)
         }
     }
 

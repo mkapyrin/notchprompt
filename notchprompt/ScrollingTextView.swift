@@ -16,12 +16,16 @@ struct ScrollingTextView: View {
     let resetToken: UUID
     let jumpBackToken: UUID
     let jumpBackDistancePoints: CGFloat
+    let jumpForwardToken: UUID
+    let jumpForwardDistancePoints: CGFloat
     let manualScrollToken: UUID
     let manualScrollDeltaPoints: CGFloat
     let fadeFraction: CGFloat
     let backgroundOpacity: Double
     let isHovering: Bool
     let scrollMode: PrompterModel.ScrollMode
+    let syncIsVoice: Bool
+    let voiceTargetProgress: Double
     let savedScrollPhaseForResume: CGFloat?
     let onSaveScrollPhaseForResume: ((CGFloat) -> Void)?
     let onReachedEnd: (() -> Void)?
@@ -42,6 +46,8 @@ struct ScrollingTextView: View {
 
     // Smooth deceleration/acceleration rate (0-1, higher = faster)
     private let speedLerpFactor: Double = 8.0
+    // How quickly the scroll chases the voice-reported reading position.
+    private let voiceLerpFactor: Double = 3.0
 
     private var hasContent: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -110,6 +116,13 @@ struct ScrollingTextView: View {
         return max(topOfScriptPhaseFloor, lastLinePhase)
     }
 
+    /// Phase that places the word the speaker just reached near the reading
+    /// anchor. Proportional mapping (MVP) — refine to line-level later.
+    private var voiceTargetPhase: CGFloat {
+        let raw = CGFloat(voiceTargetProgress) * contentHeight - startAnchorOffset
+        return min(max(raw, topOfScriptPhaseFloor), max(topOfScriptPhaseFloor, endPhase))
+    }
+
     private func repetitionCount(for viewportHeight: CGFloat) -> Int {
         if scrollMode == .stopAtEnd { return 1 }
         let minimumCopies = 3
@@ -171,6 +184,10 @@ struct ScrollingTextView: View {
                     deferredStopTargetPhase = nil
                     phase = max(phase - max(0, jumpBackDistancePoints), topOfScriptPhaseFloor)
                 }
+                .onChange(of: jumpForwardToken) { _, _ in
+                    guard hasContent else { return }
+                    applyManualScrollDelta(max(0, jumpForwardDistancePoints))
+                }
                 .onChange(of: manualScrollToken) { _, _ in
                     guard hasContent else { return }
                     applyManualScrollDelta(manualScrollDeltaPoints)
@@ -218,9 +235,9 @@ struct ScrollingTextView: View {
     }
 
     private var scrollingContent: some View {
-        Text(text)
-            .font(.system(size: fontSize, weight: .regular, design: .monospaced))
-            .foregroundStyle(.white)
+        // Bracketed [comments] are dimmed/italic via the AttributedString; the
+        // base font/color live inside it, so no extra .font/.foregroundStyle here.
+        Text(ScriptText.attributedScript(text, fontSize: fontSize))
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -337,6 +354,17 @@ struct ScrollingTextView: View {
         }
 
         self.lastTickDate = date
+
+        // Voice sync drives position from the speaker instead of a fixed speed:
+        // ease toward the reported reading point and skip the speed integrator.
+        if syncIsVoice {
+            if isRunning && !isHovering {
+                let diff = voiceTargetPhase - phase
+                phase += diff * CGFloat(min(1.0, voiceLerpFactor * Double(totalDt)))
+            }
+            currentSpeedMultiplier = 0
+            return
+        }
 
         // Integrate in short fixed steps to avoid jitter/jumps at very slow/fast speeds.
         var remaining = totalDt

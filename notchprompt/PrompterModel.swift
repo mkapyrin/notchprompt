@@ -20,7 +20,7 @@ final class PrompterModel: ObservableObject {
         case always
         case freshStartOnly
         case never
-        
+
         var label: String {
             switch self {
             case .always:
@@ -29,6 +29,20 @@ final class PrompterModel: ObservableObject {
                 return "Fresh start only"
             case .never:
                 return "Never"
+            }
+        }
+    }
+
+    enum SyncMode: String, CaseIterable {
+        case auto
+        case voice
+
+        var label: String {
+            switch self {
+            case .auto:
+                return "Auto-scroll"
+            case .voice:
+                return "Voice sync"
             }
         }
     }
@@ -60,6 +74,14 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
     // Deprecated user setting: keep as a fixed constant unless changed explicitly in code.
     @Published var backgroundOpacity: Double = 1.0
     @Published var scrollMode: ScrollMode = .infinite
+    /// Auto-scroll vs. voice-driven sync.
+    @Published var syncMode: SyncMode = .auto
+    /// Reading position reported by the voice sync controller (0...1).
+    @Published private(set) var voiceTargetProgress: Double = 0
+    /// Whether the mic is actively being listened to right now.
+    @Published private(set) var isVoiceListening: Bool = false
+    /// Non-nil when voice sync can't run (permission denied, language missing…).
+    @Published var voiceStatusMessage: String?
     /// 0 means "auto" (prefer built-in display)
     @Published var selectedScreenID: CGDirectDisplayID = 0
     // Fraction of the viewport height to fade at top and bottom.
@@ -69,6 +91,8 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
     @Published private(set) var resetToken: UUID = UUID()
     @Published private(set) var jumpBackToken: UUID = UUID()
     @Published private(set) var jumpBackDistancePoints: CGFloat = 0
+    @Published private(set) var jumpForwardToken: UUID = UUID()
+    @Published private(set) var jumpForwardDistancePoints: CGFloat = 0
     @Published private(set) var manualScrollToken: UUID = UUID()
     @Published private(set) var manualScrollDeltaPoints: CGFloat = 0
     private(set) var savedScrollPhaseForResume: CGFloat?
@@ -95,6 +119,7 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
         static let countdownSeconds = "countdownSeconds"
         static let countdownBehavior = "countdownBehavior"
         static let scrollMode = "scrollMode"
+        static let syncMode = "syncMode"
         static let selectedScreenID = "selectedScreenID"
     }
 
@@ -129,6 +154,25 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
         didReachEndInStopMode = false
         jumpBackDistancePoints = CGFloat(speedPointsPerSecond * seconds)
         jumpBackToken = UUID()
+    }
+
+    func jumpForward(seconds: Double = 5) {
+        guard seconds > 0 else { return }
+        didReachEndInStopMode = false
+        jumpForwardDistancePoints = CGFloat(speedPointsPerSecond * seconds)
+        jumpForwardToken = UUID()
+    }
+
+    func updateVoiceProgress(_ progress: Double) {
+        voiceTargetProgress = min(1, max(0, progress))
+    }
+
+    func setVoiceListening(_ listening: Bool) {
+        isVoiceListening = listening
+    }
+
+    func resetVoiceProgress() {
+        voiceTargetProgress = 0
     }
 
     func switchPlaybackModeFromOverlayControl() {
@@ -255,7 +299,9 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
     }
 
     var estimatedReadDuration: TimeInterval {
-        let trimmed = script.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Exclude bracketed [comments]: they are cues, not spoken text.
+        let spoken = ScriptText.strippedForCounting(script)
+        let trimmed = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return 0 }
 
         let words = max(1, trimmed.split(whereSeparator: \.isWhitespace).count)
@@ -316,6 +362,12 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
         } else {
             scrollMode = .infinite
         }
+        if let rawValue = defaults.string(forKey: DefaultsKey.syncMode),
+           let savedSyncMode = SyncMode(rawValue: rawValue) {
+            syncMode = savedSyncMode
+        } else {
+            syncMode = .auto
+        }
         selectedScreenID = CGDirectDisplayID(defaults.object(forKey: DefaultsKey.selectedScreenID) as? UInt32 ?? 0)
     }
 
@@ -333,6 +385,7 @@ Tip: Use the menu bar icon to start/pause or reset the scroll.
         defaults.set(countdownSeconds, forKey: DefaultsKey.countdownSeconds)
         defaults.set(countdownBehavior.rawValue, forKey: DefaultsKey.countdownBehavior)
         defaults.set(scrollMode.rawValue, forKey: DefaultsKey.scrollMode)
+        defaults.set(syncMode.rawValue, forKey: DefaultsKey.syncMode)
         defaults.set(selectedScreenID, forKey: DefaultsKey.selectedScreenID)
     }
 

@@ -69,6 +69,24 @@ struct ContentView: View {
                     .pickerStyle(.segmented)
                 }
 
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Sync mode")
+                        .frame(width: rowLabelWidth, alignment: .leading)
+                    Picker("", selection: $model.syncMode) {
+                        Text("Auto-scroll").tag(PrompterModel.SyncMode.auto)
+                        Text("Voice (RU)").tag(PrompterModel.SyncMode.voice)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                }
+
+                if model.syncMode == .voice {
+                    Text(voiceStatusText)
+                        .font(.footnote)
+                        .foregroundStyle(model.voiceStatusMessage == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.red))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 HStack {
                     Text("Countdown")
                         .frame(width: rowLabelWidth, alignment: .leading)
@@ -163,8 +181,21 @@ struct ContentView: View {
                 shortcutRow("Option+Command+O", "Toggle overlay visibility")
                 shortcutRow("Option+Command+=", "Increase speed")
                 shortcutRow("Option+Command+-", "Decrease speed")
+                shortcutRow("Option+Z", "Scrub back 3 seconds")
+                shortcutRow("Option+X", "Start / Pause")
+                shortcutRow("Option+C", "Scrub forward 3 seconds")
             }
         }
+    }
+
+    private var voiceStatusText: String {
+        if let message = model.voiceStatusMessage {
+            return message
+        }
+        if model.isVoiceListening {
+            return "Слушаю микрофон — читайте вслух, текст будет следовать за вами."
+        }
+        return "Нажмите Старт (⌥⌘P) и говорите — суфлёр подстроится под ваш темп."
     }
 
     @ViewBuilder

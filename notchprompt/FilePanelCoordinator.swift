@@ -15,10 +15,21 @@ enum FilePanelCoordinator {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = importTypes
         panel.allowsOtherFileTypes = true
         panel.prompt = "Import"
-        panel.message = "Choose a script file. Notchprompt will try to extract text from common document formats."
+        panel.message = "Choose a TXT or Markdown script. Notchprompt can also extract text from other common formats."
         return await present(panel: panel, from: window)
+    }
+
+    static var importTypes: [UTType] {
+        [
+            .plainText,
+            .utf8PlainText,
+            .text,
+            UTType(filenameExtension: "md") ?? .plainText,
+            UTType(filenameExtension: "markdown") ?? .plainText
+        ]
     }
 
     static func presentExportPanel(from window: NSWindow?) async -> URL? {

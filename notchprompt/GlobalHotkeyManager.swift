@@ -10,6 +10,9 @@ enum ShortcutCommand: CaseIterable {
     case toggleOverlay
     case speedUp
     case speedDown
+    case scrubBack
+    case playPause
+    case scrubForward
 
     var keyEquivalent: String {
         switch self {
@@ -27,6 +30,12 @@ enum ShortcutCommand: CaseIterable {
             return "="
         case .speedDown:
             return "-"
+        case .scrubBack:
+            return "z"
+        case .playPause:
+            return "x"
+        case .scrubForward:
+            return "c"
         }
     }
 
@@ -46,6 +55,12 @@ enum ShortcutCommand: CaseIterable {
             return "⌥⌘="
         case .speedDown:
             return "⌥⌘-"
+        case .scrubBack:
+            return "⌥Z"
+        case .playPause:
+            return "⌥X"
+        case .scrubForward:
+            return "⌥C"
         }
     }
 
@@ -65,6 +80,12 @@ enum ShortcutCommand: CaseIterable {
             return 6
         case .speedDown:
             return 7
+        case .scrubBack:
+            return 8
+        case .playPause:
+            return 9
+        case .scrubForward:
+            return 10
         }
     }
 
@@ -84,11 +105,24 @@ enum ShortcutCommand: CaseIterable {
             return UInt32(kVK_ANSI_Equal)
         case .speedDown:
             return UInt32(kVK_ANSI_Minus)
+        case .scrubBack:
+            return UInt32(kVK_ANSI_Z)
+        case .playPause:
+            return UInt32(kVK_ANSI_X)
+        case .scrubForward:
+            return UInt32(kVK_ANSI_C)
         }
     }
 
     fileprivate var carbonModifiers: UInt32 {
-        UInt32(optionKey | cmdKey)
+        switch self {
+        case .scrubBack, .playPause, .scrubForward:
+            // Transport controls use Option only (configurable). Plain ⌃Z/⌃X/⌃C
+            // would shadow terminal SIGINT/suspend system-wide while registered.
+            return UInt32(optionKey)
+        default:
+            return UInt32(optionKey | cmdKey)
+        }
     }
 }
 
@@ -157,7 +191,7 @@ final class GlobalHotkeyManager {
         assert(Set(commands.map(\.displayShortcut)).count == commands.count, "Display shortcuts must be unique")
         for command in commands {
             assert(!command.keyEquivalent.isEmpty, "Missing keyEquivalent for \(command)")
-            assert(command.carbonModifiers == UInt32(optionKey | cmdKey), "Unexpected modifiers for \(command)")
+            assert(command.carbonModifiers != 0, "Missing modifiers for \(command)")
         }
     }
     #endif

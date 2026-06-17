@@ -262,10 +262,14 @@
 				DEVELOPMENT_TEAM = 337RL45QSK;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Notchprompt использует микрофон для голосовой синхронизации суфлёра с вашей речью.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Notchprompt распознаёт вашу речь, чтобы прокручивать текст суфлёра в такт чтению.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -294,10 +298,14 @@
 				DEVELOPMENT_TEAM = 337RL45QSK;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Notchprompt использует микрофон для голосовой синхронизации суфлёра с вашей речью.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Notchprompt распознаёт вашу речь, чтобы прокручивать текст суфлёра в такт чтению.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

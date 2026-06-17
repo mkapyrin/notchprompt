@@ -125,12 +125,16 @@ struct OverlayView: View {
                 resetToken: model.resetToken,
                 jumpBackToken: model.jumpBackToken,
                 jumpBackDistancePoints: model.jumpBackDistancePoints,
+                jumpForwardToken: model.jumpForwardToken,
+                jumpForwardDistancePoints: model.jumpForwardDistancePoints,
                 manualScrollToken: model.manualScrollToken,
                 manualScrollDeltaPoints: model.manualScrollDeltaPoints,
                 fadeFraction: CGFloat(model.edgeFadeFraction),
                 backgroundOpacity: model.backgroundOpacity,
                 isHovering: false,
                 scrollMode: model.scrollMode,
+                syncIsVoice: model.syncMode == .voice,
+                voiceTargetProgress: model.voiceTargetProgress,
                 savedScrollPhaseForResume: model.savedScrollPhaseForResume,
                 onSaveScrollPhaseForResume: { phase in
                     model.saveScrollPhaseForResume(phase)
