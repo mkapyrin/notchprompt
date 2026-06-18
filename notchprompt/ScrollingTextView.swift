@@ -222,6 +222,46 @@ struct ScrollingTextView: View {
         }
         .mask(edgeFadeMask)
         .overlay(edgeSofteningOverlay)
+        .overlay(alignment: .trailing) { positionIndicator }
+    }
+
+    /// Reading position through the script (0...1). In infinite mode it loops
+    /// with the content; in stop-at-end it runs linearly from top to end.
+    private var currentProgress: Double {
+        guard hasContent, hasMeasuredContentHeight else { return 0 }
+        if scrollMode == .stopAtEnd {
+            let span = max(1, endPhase - topOfScriptPhaseFloor)
+            return Double(min(max((phase - topOfScriptPhaseFloor) / span, 0), 1))
+        }
+        var visible = phase.truncatingRemainder(dividingBy: cycleLength)
+        if visible < 0 { visible += cycleLength }
+        return Double(min(max(visible / cycleLength, 0), 1))
+    }
+
+    @ViewBuilder
+    private var positionIndicator: some View {
+        if hasContent && hasStartedSession {
+            GeometryReader { geo in
+                let trackHeight = max(0, geo.size.height - 12)
+                let thumbHeight: CGFloat = 16
+                let travel = max(0, trackHeight - thumbHeight)
+                let offsetY = CGFloat(min(max(currentProgress, 0), 1)) * travel
+                ZStack(alignment: .top) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.12))
+                        .frame(width: 3, height: trackHeight)
+                    Capsule()
+                        .fill(Color.white.opacity(0.85))
+                        .frame(width: 3, height: thumbHeight)
+                        .offset(y: offsetY)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .padding(.vertical, 6)
+            }
+            .frame(width: 7)
+            .padding(.trailing, 3)
+            .allowsHitTesting(false)
+        }
     }
 
     @ViewBuilder

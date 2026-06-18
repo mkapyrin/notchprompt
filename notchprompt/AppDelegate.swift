@@ -246,6 +246,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
         menu.addItem(.separator())
 
+        let openScriptFile = NSMenuItem(title: "Open Script File…", action: #selector(openScriptFileFromMenu), keyEquivalent: "o")
+        openScriptFile.target = self
+        openScriptFile.keyEquivalentModifierMask = [.command]
+        menu.addItem(openScriptFile)
+
         let openScriptEditor = NSMenuItem(title: "Script Editor…", action: #selector(openScriptEditorWindow), keyEquivalent: "")
         openScriptEditor.target = self
         menu.addItem(openScriptEditor)
@@ -331,6 +336,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
     
+    @objc private func openScriptFileFromMenu() {
+        Task { @MainActor in
+            let url = await FilePanelCoordinator.presentImportPanel(from: NSApp.keyWindow)
+            guard let url else { return }
+            do {
+                model.script = try await ScriptFileIO.importText(from: url)
+            } catch {
+                presentImportError(error)
+            }
+        }
+    }
+
+    private func presentImportError(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = "Не удалось открыть файл"
+        alert.informativeText = error.localizedDescription
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+
     @objc private func openScriptEditorWindow() {
         Task { @MainActor in
             if scriptEditorWindowController == nil {
