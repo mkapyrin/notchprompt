@@ -60,6 +60,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         hotkeyManager.registerAll()
         setupStatusBar()
         installEditKeyHandler()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(openSettingsFromOverlay(_:)),
+            name: .openSettingsRequested,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(openScriptFileFromOverlay(_:)),
+            name: .openScriptFileRequested,
+            object: nil
+        )
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -336,7 +349,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
     
+    @objc private func openSettingsFromOverlay(_ note: Notification) {
+        openMainWindow()
+    }
+
+    @objc private func openScriptFileFromOverlay(_ note: Notification) {
+        openScriptFileFromMenu()
+    }
+
     @objc private func openScriptFileFromMenu() {
+        NSApp.activate(ignoringOtherApps: true)
         Task { @MainActor in
             let url = await FilePanelCoordinator.presentImportPanel(from: NSApp.keyWindow)
             guard let url else { return }

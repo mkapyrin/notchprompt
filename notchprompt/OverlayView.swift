@@ -13,6 +13,13 @@ private extension Color {
     static let notchBlack = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1.0)
 }
 
+extension Notification.Name {
+    /// Posted by overlay buttons so the AppDelegate can open its windows
+    /// without relying on the (possibly notch-hidden) menu bar item.
+    static let openSettingsRequested = Notification.Name("notchprompt.openSettingsRequested")
+    static let openScriptFileRequested = Notification.Name("notchprompt.openScriptFileRequested")
+}
+
 /// MacBook-style notch contour:
 /// - flat top edge with square top corners
 /// - straight side walls
@@ -159,16 +166,23 @@ struct OverlayView: View {
                 HStack {
                     HStack(spacing: 6) {
                         OverlayControlButton(
-                            symbol: (model.isRunning || model.isCountingDown) ? "hand.draw.fill" : "play.fill"
+                            symbol: (model.isRunning || model.isCountingDown) ? "hand.draw.fill" : "play.fill",
+                            help: (model.isRunning || model.isCountingDown) ? "Пауза / ручная прокрутка" : "Старт авто-прокрутки"
                         ) {
                             model.switchPlaybackModeFromOverlayControl()
                         }
-                        .help((model.isRunning || model.isCountingDown) ? "Pause and switch to manual trackpad scroll" : "Start auto scroll")
-                        
-                        OverlayControlButton(symbol: "gobackward.5") {
+
+                        OverlayControlButton(symbol: "gobackward.5", help: "Назад на 5 секунд") {
                             model.jumpBack(seconds: 5)
                         }
-                        .help("Jump back 5 seconds")
+
+                        OverlayControlButton(symbol: "folder", help: "Открыть файл (.txt/.md)") {
+                            NotificationCenter.default.post(name: .openScriptFileRequested, object: nil)
+                        }
+
+                        OverlayControlButton(symbol: "gearshape", help: "Настройки") {
+                            NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
+                        }
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -181,32 +195,27 @@ struct OverlayView: View {
                     Spacer(minLength: 8)
                     
                     HStack(spacing: 6) {
-                        OverlayControlButton(symbol: "doc.on.clipboard") {
+                        OverlayControlButton(symbol: "doc.on.clipboard", help: "Вставить из буфера") {
                             if let text = NSPasteboard.general.string(forType: .string) {
                                 model.pasteScript(text)
                             }
                         }
-                        .help("Paste script from clipboard")
 
-                        OverlayControlButton(symbol: "trash") {
+                        OverlayControlButton(symbol: "trash", help: "Очистить текст") {
                             model.script = ""
                         }
-                        .help("Clear script")
 
-                        OverlayControlButton(symbol: "minus", repeatWhilePressed: true) {
+                        OverlayControlButton(symbol: "minus", repeatWhilePressed: true, help: "Медленнее") {
                             model.adjustSpeed(delta: -PrompterModel.speedStep)
                         }
-                        .help("Decrease speed")
 
-                        OverlayControlButton(symbol: "plus", repeatWhilePressed: true) {
+                        OverlayControlButton(symbol: "plus", repeatWhilePressed: true, help: "Быстрее") {
                             model.adjustSpeed(delta: PrompterModel.speedStep)
                         }
-                        .help("Increase speed")
 
-                        OverlayControlButton(symbol: "xmark") {
+                        OverlayControlButton(symbol: "xmark", help: "Выход") {
                             NSApp.terminate(nil)
                         }
-                        .help("Quit Notchprompt")
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -240,7 +249,11 @@ private struct OverlayControlButton: View {
     let symbol: String
     var isActive: Bool = false
     var repeatWhilePressed: Bool = false
+    var help: String = ""
     let action: () -> Void
+
+    @State private var showTooltip = false
+    @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
         // Use SwiftUI Button (not onLongPressGesture) so we benefit from
@@ -261,6 +274,41 @@ private struct OverlayControlButton: View {
                 repeatAction: action
             )
         )
+        // Custom tooltip: the system `.help()` tooltip does not reliably appear
+        // on the non-activating overlay panel, so draw our own on hover.
+        .onHover { hovering in
+            hoverTask?.cancel()
+            guard hovering, !help.isEmpty else {
+                showTooltip = false
+                return
+            }
+            hoverTask = Task {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                if !Task.isCancelled {
+                    await MainActor.run { showTooltip = true }
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            if showTooltip {
+                Text(help)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Color.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                    )
+                    .offset(y: 30)
+                    .allowsHitTesting(false)
+                    .zIndex(100)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: showTooltip)
     }
 }
 
