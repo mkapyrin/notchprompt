@@ -24,10 +24,17 @@ struct WordMatcher {
 
     /// How far ahead of the cursor we search for the next spoken word.
     private let lookahead: Int
+    /// Largest jump a single spoken word may cause. Anything farther needs a
+    /// second consecutive word to confirm — this guards against a stray or
+    /// misheard word matching a duplicate further down the script.
+    private let maxSingleJump: Int
+    /// A far match awaiting confirmation by the next consecutive word.
+    private var pendingFarIndex: Int?
 
-    init(script: String, lookahead: Int = 14) {
+    init(script: String, lookahead: Int = 14, maxSingleJump: Int = 3) {
         self.words = WordMatcher.tokenize(script)
         self.lookahead = max(1, lookahead)
+        self.maxSingleJump = max(0, maxSingleJump)
     }
 
     var total: Int { words.count }
@@ -66,20 +73,49 @@ struct WordMatcher {
         guard total > 0 else { return }
         let clamped = min(1.0, max(0.0, progress))
         cursor = min(total, Int((clamped * Double(total)).rounded()))
+        pendingFarIndex = nil
     }
 
     mutating func reset() {
         cursor = 0
         consumedRecognizedCount = 0
+        pendingFarIndex = nil
     }
 
     private mutating func advance(with token: String) {
-        let end = min(words.count, cursor + lookahead)
-        guard cursor < end else { return }
-        for index in cursor..<end where WordMatcher.matches(words[index], token) {
+        guard cursor < words.count else { return }
+
+        // 1) Near zone: the nearest match within a bounded distance wins right
+        //    away. Sequential reading and small stumbles stay here.
+        let nearEnd = min(words.count, cursor + maxSingleJump + 1)
+        for index in cursor..<nearEnd where WordMatcher.matches(words[index], token) {
             cursor = index + 1
+            pendingFarIndex = nil
             return
         }
+
+        // 2) Confirm a pending far candidate, but only if this word is the
+        //    consecutive next one — two adjacent words must agree to jump far.
+        if let pending = pendingFarIndex,
+           pending + 1 < words.count,
+           WordMatcher.matches(words[pending + 1], token) {
+            cursor = pending + 2
+            pendingFarIndex = nil
+            return
+        }
+
+        // 3) Far zone: a single word may NOT jump here. Remember it as a
+        //    candidate that the next consecutive word has to confirm.
+        let farEnd = min(words.count, cursor + lookahead)
+        if nearEnd < farEnd {
+            for index in nearEnd..<farEnd where WordMatcher.matches(words[index], token) {
+                pendingFarIndex = index
+                return
+            }
+        }
+
+        // 4) Nothing reachable matched — a gap breaks any pending confirmation.
+        pendingFarIndex = nil
     }
 
     // MARK: - Tokenization & matching
@@ -102,9 +138,16 @@ struct WordMatcher {
 
     static func matches(_ scriptWord: String, _ spoken: String) -> Bool {
         if scriptWord == spoken { return true }
-        // Russian inflections: compare stems when both words are long enough.
-        guard scriptWord.count >= 4, spoken.count >= 4 else { return false }
-        let stem = min(scriptWord.count, spoken.count, 5)
+        // Stem match for Russian inflections, but tight enough that merely
+        // similar words (работаю / работник) don't collapse together: both
+        // words must be reasonably long, close in length, and share a 6-char
+        // prefix.
+        let scriptCount = scriptWord.count
+        let spokenCount = spoken.count
+        guard scriptCount >= 5, spokenCount >= 5, abs(scriptCount - spokenCount) <= 3 else {
+            return false
+        }
+        let stem = min(scriptCount, spokenCount, 6)
         return scriptWord.prefix(stem) == spoken.prefix(stem)
     }
 }

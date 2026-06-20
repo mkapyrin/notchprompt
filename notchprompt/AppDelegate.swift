@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
 #if DEBUG
         ScreenSelectionSelfTests.run()
+        WordMatcherSelfTests.run()
         runShortcutSelfChecks()
 #endif
 
